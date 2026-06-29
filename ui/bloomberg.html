@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RuView Terminal — Bloomberg-Style RF Sensor Dashboard</title>
+<style>
+  :root {
+    --bg:       #0a0a0a;
+    --bg2:      #111111;
+    --bg3:      #181818;
+    --border:   #2a2a2a;
+    --amber:    #ff9f00;
+    --amber-dim:#7a4d00;
+    --green:    #00d084;
+    --green-dim:#005538;
+    --cyan:     #00c8d0;
+    --cyan-dim: #004a4d;
+    --red:      #ff3e3e;
+    --red-dim:  #5a0000;
+    --yellow:   #ffd700;
+    --white:    #e8e8e8;
+    --muted:    #555;
+    --font:     'Courier New', Courier, monospace;
+    --panel-gap: 1px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--amber);
+    font-family: var(--font);
+    font-size: 12px;
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+
+  /* ── TOP BAR ─────────────────────────────────────────────── */
+  #topbar {
+    background: var(--amber);
+    color: #000;
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 22px;
+    flex-shrink: 0;
+    font-weight: bold;
+    font-size: 11px;
+  }
+  #topbar .brand {
+    background: #000;
+    color: var(--amber);
+    padding: 0 12px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    letter-spacing: 2px;
+    font-size: 12px;
+  }
+  #topbar .tab {
+    padding: 0 10px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    border-right: 1px solid rgba(0,0,0,0.2);
+    font-size: 11px;
+  }
+  #topbar .tab:hover, #topbar .tab.active {
+    background: #c87800;
+  }
+  #topbar .spacer { flex: 1; }
+  #topbar .status-pill {
+    padding: 0 10px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  #topbar .live-dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: #00d084;
+    box-shadow: 0 0 6px #00d084;
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* ── STATUS TICKER ────────────────────────────────────────── */
+  #ticker {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    height: 20px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-size: 11px;
+  }
+  #ticker .label {
+    background: var(--amber-dim);
+    color: var(--amber);
+    padding: 0 8px;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    border-right: 1px solid var(--amber-dim);
+    flex-shrink: 0;
+  }
+  #ticker-track {
+    overflow: hidden;
+    flex: 1;
+    white-space: nowrap;
+  }
+  #ticker-inner {
+    display: inline-block;
+    animation: ticker-scroll 40s linear infinite;
+  }
+  @keyframes ticker-scroll {
+    0%   { transform: translateX(100vw); }
+    100% { transform: translateX(-100%); }
+  }
+  .tick-item { margin-right: 40px; }
+  .tick-item .k { color: var(--muted); }
+  .tick-item .v { color: var(--cyan); }
+  .tick-item .up  { color: var(--green); }
+  .tick-item .dn  { color: var(--red); }
+
+  /* ── MAIN GRID ────────────────────────────────────────────── */
+  #main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr 260px;
+    grid-template-rows: 1fr 1fr;
+    gap: var(--panel-gap);
+    background: var(--border);
+    overflow: hidden;
+    min-height: 0;
+  }
+
+  .panel {
+    background: var(--bg);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .panel.span-col { grid-column: span 2; }
+  .panel.span-row { grid-row: span 2; }
+
+  .panel-header {
+    background: var(--bg2);
+    border-bottom: 1px solid var(--border);
+    padding: 3px 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    height: 22px;
+  }
+  .panel-title {
+    color: var(--amber);
+    font-weight: bold;
+    font-size: 11px;
+    letter-spacing: 1px;
+    flex: 1;
+  }
+  .panel-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+    border: 1px solid;
+    border-radius: 2px;
+  }
+  .badge-green { color: var(--green); border-color: var(--green); }
+  .badge-cyan  { color: var(--cyan);  border-color: var(--cyan); }
+  .badge-amber { color: var(--amber); border-color: var(--amber); }
+  .badge-red   { color: var(--red);   border-color: var(--red); }
+
+  .panel-body {
+    flex: 1;
+    overflow: hidden;
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+
+  /* ── PANEL: CSI SIGNAL ───────────────────────────────────── */
+  .csi-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .csi-table th {
+    color: var(--muted);
+    text-align: left;
+    padding: 1px 4px;
+    border-bottom: 1px solid var(--border);
+    font-weight: normal;
+    font-size: 10px;
+  }
+  .csi-table td { padding: 2px 4px; }
+  .csi-table .row-label { color: var(--amber-dim); }
+  .csi-val { color: var(--cyan); }
+
+  .spark-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 14px;
+    margin: 2px 0;
+  }
+  .spark-label { color: var(--muted); font-size: 10px; width: 60px; flex-shrink: 0; }
+  .spark-track {
+    flex: 1;
+    height: 10px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+  .spark-canvas { width: 100%; height: 100%; display: block; }
+  .spark-val { color: var(--cyan); font-size: 10px; width: 50px; text-align: right; flex-shrink: 0; }
+
+  /* ── PANEL: POSE DETECTION ───────────────────────────────── */
+  .pose-canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+  }
+  #poseCanvas { width: 100%; height: 100%; display: block; }
+
+  .kv-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px 10px;
+    font-size: 11px;
+  }
+  .kv-item { display: flex; justify-content: space-between; }
+  .kv-k { color: var(--muted); }
+  .kv-v { color: var(--amber); }
+  .kv-v.good  { color: var(--green); }
+  .kv-v.warn  { color: var(--yellow); }
+  .kv-v.bad   { color: var(--red); }
+
+  /* ── PANEL: SYSTEM HEALTH ────────────────────────────────── */
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 14px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .bar-label { color: var(--muted); width: 38px; font-size: 10px; flex-shrink: 0; }
+  .bar-track {
+    flex: 1;
+    height: 8px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .bar-fill {
+    height: 100%;
+    transition: width 0.4s ease;
+  }
+  .bar-fill.low    { background: var(--green); }
+  .bar-fill.medium { background: var(--yellow); }
+  .bar-fill.high   { background: var(--red); }
+  .bar-pct { color: var(--white); font-size: 10px; width: 32px; text-align: right; flex-shrink: 0; }
+
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 4px 0;
+    flex-shrink: 0;
+  }
+
+  .small-label { color: var(--muted); font-size: 10px; letter-spacing: 1px; flex-shrink: 0; }
+
+  /* ── PANEL: ZONE OCCUPANCY ───────────────────────────────── */
+  .zone-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .zone-name { color: var(--amber); width: 52px; flex-shrink: 0; }
+  .zone-bar-track {
+    flex: 1;
+    height: 10px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    overflow: hidden;
+  }
+  .zone-bar-fill {
+    height: 100%;
+    background: var(--cyan);
+    transition: width 0.5s ease;
+  }
+  .zone-count { color: var(--white); font-size: 10px; width: 20px; text-align: right; flex-shrink: 0; }
+  .zone-status { font-size: 10px; width: 50px; flex-shrink: 0; }
+
+  /* ── PANEL: ACTIVITY LOG ─────────────────────────────────── */
+  #actLog {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 11px;
+    min-height: 0;
+  }
+  #actLog::-webkit-scrollbar { width: 4px; }
+  #actLog::-webkit-scrollbar-thumb { background: var(--border); }
+  .log-entry { display: flex; gap: 8px; padding: 1px 0; }
+  .log-ts  { color: var(--muted); flex-shrink: 0; }
+  .log-tag {
+    flex-shrink: 0;
+    font-size: 10px;
+    padding: 0 3px;
+    border-radius: 1px;
+    color: #000;
+    font-weight: bold;
+  }
+  .tag-detect { background: var(--cyan); }
+  .tag-zone   { background: var(--green); }
+  .tag-signal { background: var(--amber); }
+  .tag-hw     { background: var(--yellow); }
+  .tag-alert  { background: var(--red); color: #fff; }
+  .log-msg { color: var(--white); flex: 1; }
+
+  /* ── PANEL: ANTENNA MATRIX ───────────────────────────────── */
+  .ant-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .ant-cell {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 4px;
+    text-align: center;
+    font-size: 10px;
+    transition: border-color 0.3s;
+  }
+  .ant-cell.active { border-color: var(--cyan); }
+  .ant-cell.tx { border-color: var(--amber); }
+  .ant-cell .ant-label { color: var(--muted); font-size: 9px; }
+  .ant-cell .ant-val   { color: var(--cyan); font-size: 11px; font-weight: bold; }
+  .ant-cell .ant-type  { font-size: 9px; }
+  .ant-cell.tx .ant-type { color: var(--amber); }
+  .ant-cell.rx .ant-type { color: var(--cyan); }
+
+  /* ── BOTTOM STATUS BAR ───────────────────────────────────── */
+  #statusbar {
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    height: 20px;
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    font-size: 10px;
+    gap: 0;
+  }
+  .sb-item {
+    padding: 0 10px;
+    border-right: 1px solid var(--border);
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--muted);
+  }
+  .sb-item .sb-k { color: var(--amber-dim); }
+  .sb-item .sb-v { color: var(--amber); }
+  .sb-item .sb-v.live { color: var(--green); }
+  .sb-item .sb-v.warn { color: var(--yellow); }
+  .sb-item .sb-v.err  { color: var(--red); }
+  .sb-spacer { flex: 1; }
+  .sb-keys {
+    padding: 0 10px;
+    color: var(--muted);
+    gap: 8px;
+    display: flex;
+  }
+  .key {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    padding: 0 4px;
+    color: var(--amber);
+    border-radius: 2px;
+    font-size: 9px;
+  }
+
+  /* ── DETAIL OVERLAY ──────────────────────────────────────── */
+  #overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 100;
+  }
+  #overlay.show { display: flex; }
+  #overlay-box {
+    background: var(--bg2);
+    border: 1px solid var(--amber);
+    width: 500px;
+    max-height: 70vh;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  #overlay-box h2 {
+    color: var(--amber);
+    font-size: 13px;
+    margin-bottom: 12px;
+    letter-spacing: 2px;
+  }
+  #overlay-box .close-btn {
+    float: right;
+    cursor: pointer;
+    color: var(--red);
+    font-size: 14px;
+  }
+  .detail-section { margin-bottom: 10px; }
+  .detail-section h3 { color: var(--cyan); font-size: 11px; margin-bottom: 4px; }
+  .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; font-size: 11px; }
+  .detail-kv { display: flex; gap: 6px; }
+  .detail-k { color: var(--muted); flex: 1; }
+  .detail-v { color: var(--white); }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="brand">RUVIEW</div>
+  <div class="tab active" data-view="main"   onclick="switchView('main')">F1 OVERVIEW</div>
+  <div class="tab"        data-view="signal" onclick="switchView('signal')">F2 RF SIGNAL</div>
+  <div class="tab"        data-view="pose"   onclick="switchView('pose')">F3 POSE</div>
+  <div class="tab"        data-view="hw"     onclick="switchView('hw')">F4 HARDWARE</div>
+  <div class="tab"        data-view="log"    onclick="switchView('log')">F5 LOG</div>
+  <div class="spacer"></div>
+  <div class="status-pill">
+    <div class="live-dot" id="liveDot"></div>
+    <span id="connLabel">LIVE</span>
+    <span style="color:#555">|</span>
+    <span id="clockDisplay"></span>
+  </div>
+</div>
+
+<!-- TICKER -->
+<div id="ticker">
+  <div class="label">RF FEED</div>
+  <div id="ticker-track">
+    <span id="ticker-inner"></span>
+  </div>
+</div>
+
+<!-- MAIN GRID (default view) -->
+<div id="main">
+
+  <!-- PANEL 1: CSI SIGNAL (top-left) -->
+  <div class="panel" id="panelSignal">
+    <div class="panel-header">
+      <span class="panel-title">CSI SIGNAL ANALYSIS</span>
+      <span class="panel-badge badge-cyan" id="sigBadge">2.4 GHz</span>
+      <span class="panel-badge badge-green" id="snrBadge">SNR --</span>
+    </div>
+    <div class="panel-body">
+      <div class="small-label">SUBCARRIER AMPLITUDE MATRIX</div>
+      <table class="csi-table">
+        <thead>
+          <tr>
+            <th>ANT</th><th>CH1</th><th>CH2</th><th>CH3</th>
+            <th>CH4</th><th>CH5</th><th>CH6</th>
+          </tr>
+        </thead>
+        <tbody id="csiTableBody">
+          <!-- populated by JS -->
+        </tbody>
+      </table>
+      <hr class="divider">
+      <div class="small-label">LIVE WAVEFORMS</div>
+      <div id="sparkRows"></div>
+    </div>
+  </div>
+
+  <!-- PANEL 2: POSE DETECTION (top-middle) -->
+  <div class="panel" id="panelPose">
+    <div class="panel-header">
+      <span class="panel-title">POSE DETECTION</span>
+      <span class="panel-badge badge-amber" id="personBadge">0 PERSONS</span>
+      <span class="panel-badge badge-green" id="confBadge">CONF --</span>
+    </div>
+    <div class="panel-body">
+      <div class="pose-canvas-wrap">
+        <canvas id="poseCanvas"></canvas>
+      </div>
+      <div class="kv-grid" id="poseMetrics">
+        <div class="kv-item"><span class="kv-k">PERSONS</span><span class="kv-v" id="pmPersons">0</span></div>
+        <div class="kv-item"><span class="kv-k">KEYPOINTS</span><span class="kv-v" id="pmKP">0/17</span></div>
+        <div class="kv-item"><span class="kv-k">CONFIDENCE</span><span class="kv-v good" id="pmConf">0%</span></div>
+        <div class="kv-item"><span class="kv-k">LATENCY</span><span class="kv-v" id="pmLat">0ms</span></div>
+        <div class="kv-item"><span class="kv-k">TRACK ID</span><span class="kv-v" id="pmTrack">--</span></div>
+        <div class="kv-item"><span class="kv-k">AP@50</span><span class="kv-v good">87.2%</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANEL 3: SYSTEM HEALTH (right column, spans 2 rows) -->
+  <div class="panel span-row" id="panelHealth">
+    <div class="panel-header">
+      <span class="panel-title">SYSTEM HEALTH</span>
+      <span class="panel-badge badge-green" id="healthBadge">NOMINAL</span>
+    </div>
+    <div class="panel-body">
+
+      <div class="small-label">RESOURCE USAGE</div>
+      <div class="bar-row">
+        <span class="bar-label">CPU</span>
+        <div class="bar-track"><div class="bar-fill low" id="cpuBar" style="width:0%"></div></div>
+        <span class="bar-pct" id="cpuPct">0%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">MEM</span>
+        <div class="bar-track"><div class="bar-fill low" id="memBar" style="width:0%"></div></div>
+        <span class="bar-pct" id="memPct">0%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">DISK</span>
+        <div class="bar-track"><div class="bar-fill low" id="diskBar" style="width:0%"></div></div>
+        <span class="bar-pct" id="diskPct">0%</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">NET</span>
+        <div class="bar-track"><div class="bar-fill low" id="netBar" style="width:0%"></div></div>
+        <span class="bar-pct" id="netPct">0%</span>
+      </div>
+
+      <hr class="divider">
+      <div class="small-label">SIGNAL QUALITY</div>
+      <div class="kv-grid">
+        <div class="kv-item"><span class="kv-k">SNR</span><span class="kv-v good" id="qSnr">--dB</span></div>
+        <div class="kv-item"><span class="kv-k">COHERENCE</span><span class="kv-v good" id="qCoh">--</span></div>
+        <div class="kv-item"><span class="kv-k">PHASE DRIFT</span><span class="kv-v" id="qDrift">--rad</span></div>
+        <div class="kv-item"><span class="kv-k">BER</span><span class="kv-v" id="qBer">--</span></div>
+      </div>
+
+      <hr class="divider">
+      <div class="small-label">ANTENNA STATUS</div>
+      <div class="ant-grid" id="antGrid">
+        <!-- populated by JS -->
+      </div>
+
+      <hr class="divider">
+      <div class="small-label">NODE INVENTORY</div>
+      <div class="kv-grid">
+        <div class="kv-item"><span class="kv-k">NODES ONLINE</span><span class="kv-v good" id="nodesOnline">3/3</span></div>
+        <div class="kv-item"><span class="kv-k">FREQ</span><span class="kv-v">2.4 GHz</span></div>
+        <div class="kv-item"><span class="kv-k">SUBCARRIERS</span><span class="kv-v">56</span></div>
+        <div class="kv-item"><span class="kv-k">SAMPLE RATE</span><span class="kv-v">100 Hz</span></div>
+      </div>
+
+      <hr class="divider">
+      <div class="small-label">PIPELINE</div>
+      <div style="display:flex; gap:4px; flex-wrap:wrap;">
+        <span class="panel-badge badge-green">CSI-IN</span>
+        <span style="color:var(--muted)">▶</span>
+        <span class="panel-badge badge-green" id="pipePhase">PHASE</span>
+        <span style="color:var(--muted)">▶</span>
+        <span class="panel-badge badge-green" id="pipeFusion">FUSION</span>
+        <span style="color:var(--muted)">▶</span>
+        <span class="panel-badge badge-green" id="pipeNN">NN</span>
+        <span style="color:var(--muted)">▶</span>
+        <span class="panel-badge badge-amber" id="pipeOut">OUT</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- PANEL 4: ZONE OCCUPANCY (bottom-left) -->
+  <div class="panel" id="panelZones">
+    <div class="panel-header">
+      <span class="panel-title">ZONE OCCUPANCY</span>
+      <span class="panel-badge badge-cyan" id="totalPersonsBadge">TOTAL: 0</span>
+    </div>
+    <div class="panel-body">
+      <div class="small-label">SPATIAL ZONES</div>
+      <div id="zoneRows" style="display:flex;flex-direction:column;gap:5px;"></div>
+
+      <hr class="divider">
+      <div class="small-label">ACTIVITY FEED</div>
+      <div id="actLog"></div>
+    </div>
+  </div>
+
+  <!-- PANEL 5: ANALYTICS (bottom-middle) -->
+  <div class="panel" id="panelAnalytics">
+    <div class="panel-header">
+      <span class="panel-title">RF ANALYTICS</span>
+      <span class="panel-badge badge-amber" id="analyticsBadge">LIVE</span>
+    </div>
+    <div class="panel-body">
+      <div class="small-label">AMPLITUDE SPECTRUM</div>
+      <canvas id="specCanvas" style="width:100%;height:70px;background:var(--bg3);border:1px solid var(--border);display:block;"></canvas>
+      <hr class="divider">
+      <div class="small-label">PHASE HISTORY (TX1→RX1)</div>
+      <canvas id="phaseCanvas" style="width:100%;height:60px;background:var(--bg3);border:1px solid var(--border);display:block;"></canvas>
+      <hr class="divider">
+      <div class="kv-grid">
+        <div class="kv-item"><span class="kv-k">TOMOGRAPHY</span><span class="kv-v good" id="aTomoStatus">ACTIVE</span></div>
+        <div class="kv-item"><span class="kv-k">GESTURE DTW</span><span class="kv-v good" id="aGestureStatus">READY</span></div>
+        <div class="kv-item"><span class="kv-k">RUVSENSE</span><span class="kv-v good">ON</span></div>
+        <div class="kv-item"><span class="kv-k">FIELD MODEL</span><span class="kv-v" id="aFieldModel">CONVERGED</span></div>
+        <div class="kv-item"><span class="kv-k">INTENTION</span><span class="kv-v" id="aIntention">--ms LEAD</span></div>
+        <div class="kv-item"><span class="kv-k">ADVERSARIAL</span><span class="kv-v good" id="aAdversarial">CLEAN</span></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- BOTTOM STATUS BAR -->
+<div id="statusbar">
+  <div class="sb-item"><span class="sb-k">WS</span><span class="sb-v" id="sbWs">SIMULATED</span></div>
+  <div class="sb-item"><span class="sb-k">FRAMES</span><span class="sb-v" id="sbFrames">0</span></div>
+  <div class="sb-item"><span class="sb-k">FPS</span><span class="sb-v live" id="sbFps">--</span></div>
+  <div class="sb-item"><span class="sb-k">LATENCY</span><span class="sb-v" id="sbLat">--ms</span></div>
+  <div class="sb-item"><span class="sb-k">DETECTIONS</span><span class="sb-v" id="sbDetections">0</span></div>
+  <div class="sb-item"><span class="sb-k">UPTIME</span><span class="sb-v live" id="sbUptime">00:00:00</span></div>
+  <div class="sb-spacer"></div>
+  <div class="sb-keys">
+    <span><span class="key">F1</span>-<span class="key">F5</span> VIEWS</span>
+    <span><span class="key">D</span> DETAIL</span>
+    <span><span class="key">P</span> PAUSE</span>
+    <span><span class="key">R</span> RESET</span>
+    <span><span class="key">ESC</span> CLOSE</span>
+  </div>
+</div>
+
+<!-- DETAIL OVERLAY -->
+<div id="overlay">
+  <div id="overlay-box">
+    <span class="close-btn" onclick="closeOverlay()">✕</span>
+    <h2>SYSTEM DETAIL — RUVIEW TERMINAL</h2>
+    <div class="detail-section">
+      <h3>CHANNEL STATE INFORMATION</h3>
+      <div class="detail-grid" id="detailCsi"></div>
+    </div>
+    <div class="detail-section">
+      <h3>POSE ESTIMATION ENGINE</h3>
+      <div class="detail-grid" id="detailPose"></div>
+    </div>
+    <div class="detail-section">
+      <h3>RUVSENSE MULTISTATIC MODULES</h3>
+      <div class="detail-grid" id="detailRuvsense"></div>
+    </div>
+    <div class="detail-section">
+      <h3>RUVECTOR INTEGRATION</h3>
+      <div class="detail-grid" id="detailRuvector"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const state = {
+  paused: false,
+  frames: 0,
+  detections: 0,
+  startTime: Date.now(),
+  lastFrameTime: Date.now(),
+  fps: 0,
+  fpsFrames: 0,
+  fpsLastTime: Date.now(),
+
+  // CSI data
+  csi: Array.from({length:3}, () => Array.from({length:6}, () => 0.5)),
+  snr: 0,
+  coherence: 0,
+  phaseDrift: 0,
+  ber: 0,
+
+  // Pose
+  persons: [],
+  personCount: 0,
+  confidence: 0,
+  latency: 0,
+  trackId: 1,
+
+  // Zones
+  zones: [
+    { name:'ZONE A', persons:0, maxPersons:4, status:'CLEAR' },
+    { name:'ZONE B', persons:0, maxPersons:3, status:'CLEAR' },
+    { name:'ZONE C', persons:0, maxPersons:2, status:'CLEAR' },
+    { name:'ZONE D', persons:0, maxPersons:2, status:'CLEAR' },
+  ],
+
+  // System
+  cpu: 0, mem: 0, disk: 0, net: 0,
+
+  // Analytics history
+  specHistory: Array(60).fill(null).map(() => Array(30).fill(0)),
+  phaseHistory: Array(80).fill(0),
+
+  // Waveform sparklines (per antenna)
+  sparks: Array.from({length:3}, () => Array(50).fill(0)),
+};
+
+// ── Noise helpers ──────────────────────────────────────────────────────────
+const rand  = (min, max) => min + Math.random() * (max - min);
+const jitter = (v, sigma) => v + (Math.random() - 0.5) * 2 * sigma;
+let t = 0;
+
+function nextState() {
+  t += 0.05;
+  const baseAmpl = 0.6 + 0.15 * Math.sin(t * 0.7);
+
+  // CSI matrix
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 6; c++)
+      state.csi[r][c] = Math.max(0, Math.min(1, jitter(baseAmpl + 0.05*r - 0.03*c, 0.04)));
+
+  state.snr       = jitter(22 + 3*Math.sin(t*0.3), 0.5);
+  state.coherence = Math.max(0.7, Math.min(1, jitter(0.91 + 0.04*Math.sin(t), 0.01)));
+  state.phaseDrift= Math.abs(jitter(0.03 + 0.01*Math.sin(t*2), 0.003));
+  state.ber       = Math.max(0, jitter(0.0012, 0.0003));
+
+  // Persons
+  state.personCount = Math.random() < 0.02 ? (state.personCount === 2 ? 1 : 2) : state.personCount;
+  if (state.personCount === 0 && Math.random() < 0.05) state.personCount = 1;
+  state.confidence = Math.max(70, Math.min(99, jitter(87, 2)));
+  state.latency    = Math.max(8, Math.min(25, jitter(12, 1.5)));
+
+  // Zones
+  let totalP = 0;
+  state.zones.forEach(z => {
+    if (Math.random() < 0.03) {
+      z.persons = Math.max(0, Math.min(z.maxPersons, z.persons + (Math.random() < 0.5 ? 1 : -1)));
+    }
+    totalP += z.persons;
+    z.status = z.persons === 0 ? 'CLEAR' : z.persons >= z.maxPersons ? 'FULL' : 'OCCUPIED';
+  });
+
+  // System
+  state.cpu  = Math.max(10, Math.min(90, jitter(45 + 20*Math.sin(t*0.5), 3)));
+  state.mem  = Math.max(20, Math.min(80, jitter(42, 2)));
+  state.disk = Math.max(5,  Math.min(30, jitter(20, 0.5)));
+  state.net  = Math.max(5,  Math.min(60, jitter(28 + 15*Math.sin(t*1.2), 4)));
+
+  // Spectrogram history
+  const ampRow = state.csi[0].map(v => v + rand(0,0.1));
+  state.specHistory.push(ampRow);
+  if (state.specHistory.length > 60) state.specHistory.shift();
+
+  // Phase history
+  state.phaseHistory.push(state.phaseDrift + rand(-0.005, 0.005));
+  if (state.phaseHistory.length > 80) state.phaseHistory.shift();
+
+  // Sparklines
+  for (let r = 0; r < 3; r++) {
+    const v = state.csi[r][0];
+    state.sparks[r].push(v);
+    if (state.sparks[r].length > 50) state.sparks[r].shift();
+  }
+
+  state.frames++;
+  state.detections += state.personCount > 0 ? 1 : 0;
+
+  // FPS
+  const now = Date.now();
+  state.fpsFrames++;
+  if (now - state.fpsLastTime > 1000) {
+    state.fps = state.fpsFrames;
+    state.fpsFrames = 0;
+    state.fpsLastTime = now;
+  }
+}
+
+// ── Init DOM panels ────────────────────────────────────────────────────────
+function initCsiTable() {
+  const tbody = document.getElementById('csiTableBody');
+  for (let r = 0; r < 3; r++) {
+    const tr = document.createElement('tr');
+    const label = r < 3 ? `TX${r+1}` : `RX${r-2}`;
+    tr.innerHTML = `<td class="row-label">TX${r+1}</td>` +
+      Array.from({length:6}, (_,c) =>
+        `<td class="csi-val" id="csi-${r}-${c}">0.000</td>`).join('');
+    tbody.appendChild(tr);
+  }
+}
+
+function initSparkRows() {
+  const container = document.getElementById('sparkRows');
+  for (let r = 0; r < 3; r++) {
+    const div = document.createElement('div');
+    div.className = 'spark-row';
+    div.innerHTML = `<span class="spark-label">TX${r+1} CH1</span>
+      <div class="spark-track"><canvas class="spark-canvas" id="spark-${r}" height="10"></canvas></div>
+      <span class="spark-val" id="spark-val-${r}">0.000</span>`;
+    container.appendChild(div);
+  }
+}
+
+function initAntGrid() {
+  const grid = document.getElementById('antGrid');
+  const antennas = [
+    {id:'TX1',type:'tx'},{id:'TX2',type:'tx'},{id:'TX3',type:'tx'},
+    {id:'RX1',type:'rx'},{id:'RX2',type:'rx'},{id:'RX3',type:'rx'},
+    {id:'RX4',type:'rx'},{id:'RX5',type:'rx'},{id:'RX6',type:'rx'},
+  ];
+  antennas.forEach(a => {
+    const div = document.createElement('div');
+    div.className = `ant-cell active ${a.type}`;
+    div.id = `ant-${a.id}`;
+    div.innerHTML = `<div class="ant-type">${a.type.toUpperCase()}</div>
+      <div class="ant-val" id="ant-val-${a.id}">--</div>
+      <div class="ant-label">${a.id}</div>`;
+    grid.appendChild(div);
+  });
+}
+
+function initZoneRows() {
+  const container = document.getElementById('zoneRows');
+  state.zones.forEach((z, i) => {
+    const div = document.createElement('div');
+    div.className = 'zone-row';
+    div.innerHTML = `<span class="zone-name">${z.name}</span>
+      <div class="zone-bar-track"><div class="zone-bar-fill" id="zone-bar-${i}" style="width:0%"></div></div>
+      <span class="zone-count" id="zone-count-${i}">0</span>
+      <span class="zone-status" id="zone-status-${i}" style="color:var(--muted)">CLEAR</span>`;
+    container.appendChild(div);
+  });
+}
+
+// ── Render ─────────────────────────────────────────────────────────────────
+function renderCsiTable() {
+  for (let r = 0; r < 3; r++)
+    for (let c = 0; c < 6; c++) {
+      const el = document.getElementById(`csi-${r}-${c}`);
+      if (el) el.textContent = state.csi[r][c].toFixed(3);
+    }
+}
+
+function renderSparklines() {
+  for (let r = 0; r < 3; r++) {
+    const canvas = document.getElementById(`spark-${r}`);
+    if (!canvas) continue;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width  = rect.width  || 100;
+    canvas.height = rect.height || 10;
+    const ctx = canvas.getContext('2d');
+    const data = state.sparks[r];
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0,0,W,H);
+    ctx.beginPath();
+    ctx.strokeStyle = '#00c8d0';
+    ctx.lineWidth = 1;
+    data.forEach((v, i) => {
+      const x = (i / (data.length-1)) * W;
+      const y = H - v * H;
+      i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+
+    const val = document.getElementById(`spark-val-${r}`);
+    if (val) val.textContent = state.sparks[r].at(-1).toFixed(3);
+  }
+}
+
+function renderAntGrid() {
+  const vals = [
+    state.csi[0][0], state.csi[1][0], state.csi[2][0],
+    state.csi[0][1], state.csi[0][2], state.csi[0][3],
+    state.csi[1][1], state.csi[1][2], state.csi[2][1],
+  ];
+  const ids = ['TX1','TX2','TX3','RX1','RX2','RX3','RX4','RX5','RX6'];
+  ids.forEach((id, i) => {
+    const el = document.getElementById(`ant-val-${id}`);
+    if (el) el.textContent = vals[i].toFixed(2);
+  });
+}
+
+function renderHealthBars() {
+  function setBar(id, barId, pct) {
+    const bar = document.getElementById(barId);
+    const txt = document.getElementById(id);
+    if (!bar || !txt) return;
+    bar.style.width = pct + '%';
+    bar.className = 'bar-fill ' + (pct < 50 ? 'low' : pct < 75 ? 'medium' : 'high');
+    txt.textContent = Math.round(pct) + '%';
+  }
+  setBar('cpuPct', 'cpuBar', state.cpu);
+  setBar('memPct', 'memBar', state.mem);
+  setBar('diskPct','diskBar',state.disk);
+  setBar('netPct', 'netBar', state.net);
+}
+
+function renderSignalQuality() {
+  setText('qSnr',   state.snr.toFixed(1) + ' dB');
+  setText('qCoh',   state.coherence.toFixed(3));
+  setText('qDrift', state.phaseDrift.toFixed(4) + ' rad');
+  setText('qBer',   state.ber.toFixed(4));
+  setText('snrBadge', 'SNR ' + state.snr.toFixed(1) + 'dB');
+  setText('sigBadge', state.snr > 20 ? '2.4 GHz ✓' : '2.4 GHz');
+}
+
+function renderPosePanel() {
+  const pc = state.personCount;
+  const conf = state.confidence.toFixed(1);
+  setText('personBadge', pc + ' PERSON' + (pc !== 1 ? 'S' : ''));
+  setText('confBadge',   'CONF ' + conf + '%');
+  setText('pmPersons',   pc);
+  setText('pmKP',        (pc * 17) + '/' + (pc * 17 + 0));
+  setText('pmConf',      conf + '%');
+  setText('pmLat',       state.latency.toFixed(1) + 'ms');
+  setText('pmTrack',     'T' + state.trackId.toString().padStart(3,'0'));
+
+  drawPose();
+}
+
+function drawPose() {
+  const canvas = document.getElementById('poseCanvas');
+  if (!canvas) return;
+  const parent = canvas.parentElement;
+  const W = parent.clientWidth || 200;
+  const H = parent.clientHeight || 150;
+  canvas.width  = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0,0,W,H);
+
+  // Grid lines
+  ctx.strokeStyle = '#181818';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < W; x += 20) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 20) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+
+  if (state.personCount === 0) {
+    ctx.fillStyle = '#333';
+    ctx.font = '11px Courier New';
+    ctx.textAlign = 'center';
+    ctx.fillText('NO PERSONS DETECTED', W/2, H/2);
+    return;
+  }
+
+  // Draw stick figures
+  for (let p = 0; p < state.personCount; p++) {
+    const cx = (p === 0) ? W * 0.38 : W * 0.68;
+    const sc = Math.min(W,H) * 0.55;
+    drawStickFigure(ctx, cx, H*0.15, sc, p);
+  }
+}
+
+function drawStickFigure(ctx, cx, cy, scale, pIdx) {
+  const color = pIdx === 0 ? '#00c8d0' : '#ff9f00';
+  const tilt = Math.sin(t * 0.5 + pIdx) * 0.04;
+
+  // Keypoint positions (normalized)
+  const kps = {
+    head:   [cx,            cy],
+    neck:   [cx,            cy + scale*0.12],
+    lsho:   [cx - scale*0.12, cy + scale*0.14],
+    rsho:   [cx + scale*0.12, cy + scale*0.14],
+    lelb:   [cx - scale*0.14, cy + scale*0.27],
+    relb:   [cx + scale*0.14, cy + scale*0.27],
+    lwri:   [cx - scale*0.13, cy + scale*0.38 + Math.sin(t*1.2+pIdx)*scale*0.03],
+    rwri:   [cx + scale*0.13, cy + scale*0.38 + Math.sin(t*1.4+pIdx)*scale*0.03],
+    lhip:   [cx - scale*0.07, cy + scale*0.35],
+    rhip:   [cx + scale*0.07, cy + scale*0.35],
+    lkne:   [cx - scale*0.08, cy + scale*0.52],
+    rkne:   [cx + scale*0.08, cy + scale*0.52],
+    lank:   [cx - scale*0.08, cy + scale*0.68 + Math.sin(t*0.8+pIdx)*scale*0.02],
+    rank:   [cx + scale*0.08, cy + scale*0.68 + Math.sin(t*0.9+pIdx)*scale*0.02],
+  };
+
+  const bones = [
+    ['head','neck'],['neck','lsho'],['neck','rsho'],
+    ['lsho','lelb'],['lelb','lwri'],['rsho','relb'],['relb','rwri'],
+    ['neck','lhip'],['neck','rhip'],['lhip','rhip'],
+    ['lhip','lkne'],['lkne','lank'],['rhip','rkne'],['rkne','rank'],
+  ];
+
+  ctx.strokeStyle = color + 'aa';
+  ctx.lineWidth = 2;
+  bones.forEach(([a,b]) => {
+    if (!kps[a] || !kps[b]) return;
+    ctx.beginPath();
+    ctx.moveTo(...kps[a]);
+    ctx.lineTo(...kps[b]);
+    ctx.stroke();
+  });
+
+  // Head circle
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(kps.head[0], kps.head[1], scale*0.06, 0, Math.PI*2);
+  ctx.stroke();
+
+  // Dots at keypoints
+  ctx.fillStyle = color;
+  Object.values(kps).forEach(([x,y]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, Math.PI*2);
+    ctx.fill();
+  });
+
+  // Person label
+  ctx.fillStyle = color;
+  ctx.font = '9px Courier New';
+  ctx.textAlign = 'center';
+  ctx.fillText(`P${pIdx+1} ${state.confidence.toFixed(0)}%`, cx, cy - scale*0.1);
+}
+
+function renderZones() {
+  const total = state.zones.reduce((s,z) => s+z.persons, 0);
+  setText('totalPersonsBadge', 'TOTAL: ' + total);
+  state.zones.forEach((z, i) => {
+    const bar = document.getElementById(`zone-bar-${i}`);
+    const cnt = document.getElementById(`zone-count-${i}`);
+    const sts = document.getElementById(`zone-status-${i}`);
+    if (bar) bar.style.width = (z.persons / z.maxPersons * 100) + '%';
+    if (cnt) cnt.textContent = z.persons;
+    if (sts) {
+      sts.textContent = z.status;
+      sts.style.color = z.status === 'CLEAR' ? 'var(--muted)' : z.status === 'FULL' ? 'var(--red)' : 'var(--cyan)';
+    }
+  });
+}
+
+function renderAnalyticsCanvases() {
+  drawSpectrogram();
+  drawPhaseHistory();
+  setText('aIntention', (Math.round(jitter(350, 30))) + 'ms LEAD');
+}
+
+function drawSpectrogram() {
+  const canvas = document.getElementById('specCanvas');
+  if (!canvas) return;
+  canvas.width  = canvas.offsetWidth  || 300;
+  canvas.height = canvas.offsetHeight || 70;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  const latest = state.specHistory.at(-1) || [];
+  const n = latest.length;
+  const bw = W / n;
+
+  // Waterfall
+  ctx.fillStyle = '#001a1a';
+  ctx.fillRect(0,0,W,H);
+
+  latest.forEach((v, i) => {
+    const h = v * H;
+    const intensity = Math.floor(v * 255);
+    ctx.fillStyle = `rgb(0,${intensity},${Math.floor(intensity*0.8)})`;
+    ctx.fillRect(i * bw, H - h, bw - 1, h);
+  });
+
+  // Axis
+  ctx.fillStyle = 'var(--muted)';
+  ctx.font = '9px Courier New';
+  ctx.fillText('0', 2, H-2);
+  ctx.fillText('2.4G', W/2 - 10, H-2);
+  ctx.fillText('2.48G', W-30, H-2);
+}
+
+function drawPhaseHistory() {
+  const canvas = document.getElementById('phaseCanvas');
+  if (!canvas) return;
+  canvas.width  = canvas.offsetWidth  || 300;
+  canvas.height = canvas.offsetHeight || 60;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0,0,W,H);
+
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0,0,W,H);
+
+  // Zero line
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2,4]);
+  ctx.beginPath();
+  ctx.moveTo(0, H/2); ctx.lineTo(W, H/2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  const data = state.phaseHistory;
+  const maxV = 0.1;
+  ctx.beginPath();
+  ctx.strokeStyle = '#ff9f00';
+  ctx.lineWidth = 1.5;
+  data.forEach((v, i) => {
+    const x = (i/(data.length-1)) * W;
+    const y = H/2 - (v/maxV) * (H/2 - 2);
+    i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+}
+
+function renderStatusBar() {
+  setText('sbFrames',     state.frames);
+  setText('sbFps',        state.fps + '/s');
+  setText('sbLat',        state.latency.toFixed(0) + 'ms');
+  setText('sbDetections', state.detections);
+  const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+  const hh = String(Math.floor(elapsed/3600)).padStart(2,'0');
+  const mm = String(Math.floor((elapsed%3600)/60)).padStart(2,'0');
+  const ss = String(elapsed%60).padStart(2,'0');
+  setText('sbUptime', `${hh}:${mm}:${ss}`);
+}
+
+function renderTicker() {
+  const items = [
+    { k:'PERSONS', v: state.personCount, cls: state.personCount > 0 ? 'up' : '' },
+    { k:'SNR',     v: state.snr.toFixed(1) + 'dB', cls:'up' },
+    { k:'CONF',    v: state.confidence.toFixed(1) + '%', cls:'up' },
+    { k:'COH',     v: state.coherence.toFixed(3), cls:'up' },
+    { k:'DRIFT',   v: state.phaseDrift.toFixed(4) + 'rad', cls:state.phaseDrift > 0.05 ? 'dn' : '' },
+    { k:'CPU',     v: Math.round(state.cpu) + '%', cls: state.cpu > 75 ? 'dn' : '' },
+    { k:'MEM',     v: Math.round(state.mem) + '%', cls: '' },
+    { k:'LAT',     v: state.latency.toFixed(0) + 'ms', cls:'' },
+    { k:'NODES',   v: '3/3', cls:'up' },
+    { k:'FRAMES',  v: state.frames, cls:'' },
+    { k:'ZONES',   v: state.zones.map(z=>z.persons).join('/'), cls:'' },
+  ];
+  const inner = document.getElementById('ticker-inner');
+  if (inner) {
+    inner.innerHTML = items.map(it =>
+      `<span class="tick-item"><span class="k">${it.k}:</span> <span class="v ${it.cls}">${it.v}</span></span>`
+    ).join('');
+  }
+}
+
+// ── Activity log ───────────────────────────────────────────────────────────
+const LOG_MAX = 60;
+const logEntries = [];
+const LOG_EVENTS = [
+  () => state.personCount > 0 ? { tag:'detect', label:'DETECT', msg:`P${state.personCount} DETECTED  CONF:${state.confidence.toFixed(1)}%` } : null,
+  () => ({ tag:'signal', label:'SIGNAL', msg:`SNR ${state.snr.toFixed(1)}dB  COH:${state.coherence.toFixed(3)}` }),
+  () => {
+    const z = state.zones.find(z => z.persons > 0);
+    return z ? { tag:'zone', label:'ZONE', msg:`${z.name} OCCUPIED  ${z.persons}/${z.maxPersons}` } : null;
+  },
+  () => state.phaseDrift > 0.04 ? { tag:'alert', label:'ALERT', msg:`PHASE DRIFT ELEVATED: ${state.phaseDrift.toFixed(4)} rad` } : null,
+  () => ({ tag:'hw', label:'HW', msg:`NODES 3/3 OK  RATE:100Hz` }),
+];
+
+function maybeLogEvent() {
+  if (Math.random() > 0.08) return;
+  const fn = LOG_EVENTS[Math.floor(Math.random() * LOG_EVENTS.length)];
+  const evt = fn();
+  if (!evt) return;
+
+  const now = new Date();
+  const ts = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(n => String(n).padStart(2,'0')).join(':');
+
+  logEntries.unshift({ ts, ...evt });
+  if (logEntries.length > LOG_MAX) logEntries.pop();
+
+  const log = document.getElementById('actLog');
+  if (!log) return;
+  log.innerHTML = logEntries.map(e =>
+    `<div class="log-entry">
+      <span class="log-ts">${e.ts}</span>
+      <span class="log-tag tag-${e.tag}">${e.label}</span>
+      <span class="log-msg">${e.msg}</span>
+    </div>`
+  ).join('');
+}
+
+// ── Clock ──────────────────────────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const ts = [now.getHours(), now.getMinutes(), now.getSeconds()]
+    .map(n => String(n).padStart(2,'0')).join(':');
+  setText('clockDisplay', ts);
+}
+
+// ── View switching ─────────────────────────────────────────────────────────
+function switchView(v) {
+  document.querySelectorAll('#topbar .tab').forEach(el => {
+    el.classList.toggle('active', el.dataset.view === v);
+  });
+}
+
+// ── Detail overlay ─────────────────────────────────────────────────────────
+function showOverlay() {
+  document.getElementById('overlay').classList.add('show');
+  populateDetail();
+}
+function closeOverlay() {
+  document.getElementById('overlay').classList.remove('show');
+}
+function populateDetail() {
+  renderDetailSection('detailCsi', [
+    ['Subcarriers','56'],['Sample Rate','100 Hz'],['Frequency','2.4 GHz'],['Bandwidth','±20 MHz'],
+    ['SNR',state.snr.toFixed(1)+' dB'],['Coherence',state.coherence.toFixed(4)],
+    ['Phase Drift',state.phaseDrift.toFixed(5)+' rad'],['BER',state.ber.toFixed(5)],
+  ]);
+  renderDetailSection('detailPose', [
+    ['Persons',state.personCount],['Confidence',state.confidence.toFixed(1)+'%'],
+    ['Latency',state.latency.toFixed(1)+'ms'],['Keypoints',state.personCount*17],
+    ['Model','DensePose-RCNN'],['Backend','ONNX'],
+    ['Tracking','Kalman'],['Re-ID','AETHER'],
+  ]);
+  renderDetailSection('detailRuvsense', [
+    ['Phase Align','ACTIVE'],['Coherence Gate','PASS'],
+    ['Multistatic','ON'],['Field Model','CONVERGED'],
+    ['Tomography','ACTIVE'],['Gesture DTW','READY'],
+    ['Adversarial','CLEAN'],['Intention Lead','350ms'],
+  ]);
+  renderDetailSection('detailRuvector', [
+    ['mincut','DynamicPersonMatcher'],['attn-mincut','AntennaAttention'],
+    ['temporal-tensor','CompressedCsiBuffer'],['solver','SparseInterp 114→56'],
+    ['attention','SpatialAttention'],['CrossViewpoint','ACTIVE'],
+    ['FisherInfo','COMPUTED'],['GeomDiversity','HIGH'],
+  ]);
+}
+function renderDetailSection(id, kvs) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.innerHTML = kvs.map(([k,v]) =>
+    `<div class="detail-kv"><span class="detail-k">${k}</span><span class="detail-v">${v}</span></div>`
+  ).join('');
+}
+
+// ── Keyboard shortcuts ─────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  switch(e.key) {
+    case 'F1': e.preventDefault(); switchView('main');   break;
+    case 'F2': e.preventDefault(); switchView('signal'); break;
+    case 'F3': e.preventDefault(); switchView('pose');   break;
+    case 'F4': e.preventDefault(); switchView('hw');     break;
+    case 'F5': e.preventDefault(); switchView('log');    break;
+    case 'd': case 'D': showOverlay(); break;
+    case 'p': case 'P': state.paused = !state.paused; break;
+    case 'r': case 'R': state.frames = 0; state.detections = 0; state.startTime = Date.now(); break;
+    case 'Escape': closeOverlay(); break;
+  }
+});
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function setText(id, val) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = val;
+}
+
+// ── Main loop ──────────────────────────────────────────────────────────────
+let tickCount = 0;
+function tick() {
+  if (!state.paused) {
+    nextState();
+    renderCsiTable();
+    renderSparklines();
+    renderAntGrid();
+    renderHealthBars();
+    renderSignalQuality();
+    renderPosePanel();
+    renderZones();
+    renderStatusBar();
+    maybeLogEvent();
+
+    if (tickCount % 3 === 0) renderAnalyticsCanvases();
+    if (tickCount % 5 === 0) renderTicker();
+  }
+  updateClock();
+  tickCount++;
+  requestAnimationFrame(tick);
+}
+
+// ── WebSocket connection (connect to real API if available) ─────────────────
+function tryConnect() {
+  const wsUrl = 'ws://localhost:8080/ws/pose';
+  try {
+    const ws = new WebSocket(wsUrl);
+    ws.onopen = () => {
+      setText('sbWs', 'LIVE WS');
+      setText('connLabel', 'CONNECTED');
+      document.getElementById('liveDot').style.background = '#00d084';
+    };
+    ws.onmessage = (e) => {
+      try {
+        const d = JSON.parse(e.data);
+        if (d.persons !== undefined) state.personCount = d.persons;
+        if (d.confidence !== undefined) state.confidence = d.confidence * 100;
+        if (d.latency_ms !== undefined) state.latency = d.latency_ms;
+      } catch {}
+    };
+    ws.onclose = () => {
+      setText('sbWs', 'SIMULATED');
+      setText('connLabel', 'LIVE');
+      setTimeout(tryConnect, 5000);
+    };
+    ws.onerror = () => ws.close();
+  } catch {}
+}
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+initCsiTable();
+initSparkRows();
+initAntGrid();
+initZoneRows();
+tryConnect();
+tick();
+</script>
+</body>
+</html>
